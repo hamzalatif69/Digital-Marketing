@@ -11,43 +11,63 @@ let deferredPrompt;
 
 // Service Worker Registration
 if ('serviceWorker' in navigator) {
-    window.addEventListener('load', () => {
-        navigator.serviceWorker.register('./service-worker.js')
-            .then(registration => {
-                console.log('Service Worker registered successfully:', registration);
-            })
-            .catch(error => {
-                console.log('Service Worker registration failed:', error);
-            });
-    });
+    navigator.serviceWorker
+        .register('./service-worker.js')
+        .then(async (registration) => {
+            console.log('Service Worker registered successfully:', registration);
+            await navigator.serviceWorker.ready;
+
+            // Ensure the SW controls the page (required for installability).
+            // On first load after registration, the controller can be null until reload.
+            if (!navigator.serviceWorker.controller) {
+                const alreadyReloaded = sessionStorage.getItem('pwa-sw-reload');
+                if (!alreadyReloaded) {
+                    sessionStorage.setItem('pwa-sw-reload', '1');
+                    window.location.reload();
+                }
+            }
+        })
+        .catch((error) => {
+            console.log('Service Worker registration failed:', error);
+        });
 }
 
 // PWA Install Button
 window.addEventListener('beforeinstallprompt', (e) => {
     e.preventDefault();
     deferredPrompt = e;
-    installBtn.style.display = 'flex';
+    if (installBtn) installBtn.style.display = 'flex';
 });
 
-installBtn.addEventListener('click', async () => {
-    if (!deferredPrompt) return;
+if (installBtn) {
+    // Hide install button if app is already installed (standalone mode)
+    const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone;
+    if (isStandalone) installBtn.style.display = 'none';
+
+    installBtn.addEventListener('click', async () => {
+        if (!deferredPrompt) return;
+        installBtn.disabled = true;
+        installBtn.style.opacity = '0.8';
     
-    deferredPrompt.prompt();
-    const { outcome } = await deferredPrompt.userChoice;
+        deferredPrompt.prompt();
+        const { outcome } = await deferredPrompt.userChoice;
     
-    if (outcome === 'accepted') {
-        console.log('User accepted the install prompt');
-    } else {
-        console.log('User dismissed the install prompt');
-    }
+        if (outcome === 'accepted') {
+            console.log('User accepted the install prompt');
+        } else {
+            console.log('User dismissed the install prompt');
+        }
     
-    deferredPrompt = null;
-    installBtn.style.display = 'none';
-});
+        deferredPrompt = null;
+        installBtn.style.display = 'none';
+        installBtn.disabled = false;
+        installBtn.style.opacity = '1';
+    });
+}
 
 // Hide install button if app is already installed
 window.addEventListener('appinstalled', () => {
-    installBtn.style.display = 'none';
+    if (installBtn) installBtn.style.display = 'none';
     console.log('PWA was installed');
 });
 
